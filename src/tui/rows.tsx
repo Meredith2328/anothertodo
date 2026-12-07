@@ -197,11 +197,11 @@ export const EmptyState = ({ filtered }: { filtered: boolean }): React.ReactElem
 
 /** 表头和任务行共用 tableColumns，收起的列在表头里一起消失 */
 export const TableHeader = ({ cols }: { cols: Columns }): React.ReactElement => (
-  <Text bold color={C.dim} wrap="truncate">
+  <Text bold backgroundColor={C.border} wrap="truncate">
     {` ${padDisplay("日期", cols.date - 1)}${padDisplay("TODO", cols.title)}`}
     {cols.priority ? padDisplay("紧急度", cols.priority) : ""}
     {cols.status ? padDisplay("状态", cols.status) : ""}
-    {cols.extras ? "标签 / 提醒" : ""}
+    {cols.extras ? padDisplay("标签 / 提醒", cols.extras) : ""}
   </Text>
 );
 
@@ -246,7 +246,7 @@ export const TaskRow = ({ task, selected, marked = false, blocked = false, compl
       {cols.status ? <Text color={tone(status.color)} bold={status.bold}>{padDisplay(truncateDisplay(status.text, cols.status - 1), cols.status)}</Text> : null}
       {extras.map((segment, index) => <Text key={`${segment.text}-${index}`} color={tone(segment.color)}>{segment.text}</Text>)}
       {/* 补满到行尾，选中行的底色才能铺满整行 */}
-      {cols.extras ? " ".repeat(Math.max(0, cols.extras - extras.reduce((width, segment) => width + displayWidth(segment.text), 0) - 1)) : ""}
+      {cols.extras ? " ".repeat(Math.max(0, cols.extras - extras.reduce((width, segment) => width + displayWidth(segment.text), 0))) : ""}
     </Text>
   );
 };

@@ -131,14 +131,14 @@ export const ConfigSchema = z.object({
     mouse: z.union([z.boolean(), z.enum(['hover', 'drag', 'click'])]).default('hover'),
     // 完成任务时的划线动画
     animations: z.boolean().default(true),
-    // cards：按分组分块、靠留白分隔的卡片式清单；table：带边框和表头的表格
-    layout: z.enum(["cards", "table"]).default("cards"),
+    // table：带边框和表头的表格（默认）；cards：按分组分块、靠留白分隔的卡片式清单
+    layout: z.enum(["cards", "table"]).default("table"),
     // comfortable 分组之间空一行、输入框带完整边框；compact 挤在一起，给小终端
     line_spacing: z.number().int().min(0).max(2).default(0),
     density: z.enum(["comfortable", "compact"]).default("comfortable"),
-    // 顶部横幅：line 一行标题；small 两行小字；full 六行像素字
-    banner: z.enum(["line", "small", "full"]).default("line"),
-  }).prefault({ lang: "auto", skin: "classic", mouse: 'hover', animations: true, layout: "cards", density: "comfortable", banner: "line" }),
+    // 顶部横幅：full 六行像素字（默认）；small 两行小字；line 一行标题
+    banner: z.enum(["line", "small", "full"]).default("full"),
+  }).prefault({ lang: "auto", skin: "classic", mouse: 'hover', animations: true, layout: "table", density: "comfortable", banner: "full" }),
   deps: z.object({
     // 被前置任务挡住的后续任务：dim 在主屏淡字显示，hide 不上主屏（依赖图页仍可见）
     blocked: z.enum(["dim", "hide"]).default("dim"),

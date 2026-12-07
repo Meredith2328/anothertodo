@@ -121,17 +121,17 @@ const EXIT_WINDOW_MS = 2000;
 const TOAST_MS = 4000;
 type Layout = { cards: boolean; compact: boolean; banner: Config["ui"]["banner"] };
 const layoutOf = (config: Config | undefined): Layout => ({
-  cards: (config?.ui.layout ?? "cards") === "cards",
+  cards: (config?.ui.layout ?? "table") === "cards",
   compact: config?.ui.density === "compact",
-  banner: config?.ui.banner ?? "line",
+  banner: config?.ui.banner ?? "full",
 });
-// 清单区上面：横幅 + 顶栏 1（表格布局再加上边框 1 + 表头 1）；
+// 清单区上面：横幅 + 顶栏 1 + 视图栏 1（表格布局再加上边框 1 + 表头 1）；
 // 下面：提示行 1 + 输入框 + Footer（表格布局再加下边框 1）
 const listChrome = (columns: number | undefined, rows: number | undefined, layout: Layout): number =>
-  bannerRows(columns, rows, layout.banner) + 3 + (layout.cards ? 0 : 3) + 1 + inputHeight(layout.compact) + footerHeight();
+  bannerRows(columns, rows, layout.banner) + 2 + (layout.cards ? 0 : 3) + 1 + inputHeight(layout.compact) + footerHeight();
 /** 清单第一行的屏幕行号（1 起），鼠标点任务行按它换算 */
 const firstListRow = (columns: number | undefined, rows: number | undefined, layout: Layout): number =>
-  bannerRows(columns, rows, layout.banner) + (layout.cards ? 4 : 6);
+  bannerRows(columns, rows, layout.banner) + (layout.cards ? 3 : 5);
 
 export const TuiApp = ({ store, testSignals, welcome = false, terminalRows }: TuiProps): React.ReactElement => {
   const { exit } = useApp();
@@ -809,7 +809,7 @@ export const TuiApp = ({ store, testSignals, welcome = false, terminalRows }: Tu
   const today = window?.today ?? nowLocal().slice(0, 10);
   const levels = config ? [...config.priority.levels] : ["低", "中", "高"];
   const layout = layoutOf(config);
-  const cols = tableColumns(columns);
+  const cols = tableColumns(contentWidth(columns));
   const lines: TableLine[] = [];
   let taskIndex = 0;
   const displayGroups = activeGroups.map((group) => ({ key: group.key, name: group.name, nested: group.nested.map((item) => ({ ...item, progress: undefined as number | undefined })) }));
@@ -897,7 +897,7 @@ export const TuiApp = ({ store, testSignals, welcome = false, terminalRows }: Tu
     const { lines: currentLines, windowStart: start, dialogBox: box, depsTotal, graphTotal } = viewRef.current;
     // 立体按钮占 3 行，点上沿 / 按钮面 / 下沿都算点中
     const onFooter = rows !== undefined && event.y > rows - footerHeight();
-    const footerAt = onFooter ? footerKeyRanges().find((range) => event.x >= range.start && event.x <= range.end) : undefined;
+    const footerAt = onFooter ? footerKeyRanges(columns).find((range) => event.x >= range.start && event.x <= range.end) : undefined;
     // 悬停：鼠标移到按钮上提亮（终端只在按住拖动时上报移动，普通终端悬停不一定有效果）
     if (event.kind === "move") {
       setHoveredButton(footerAt?.name);
@@ -976,7 +976,7 @@ export const TuiApp = ({ store, testSignals, welcome = false, terminalRows }: Tu
     // 把坐标翻成「悬停在什么上面」：先看是不是 Footer 行，再看是不是任务行
     const hoverAt = (x: number, y: number): { kind: "none" } | { kind: "footer"; name: string } | { kind: "task"; index: number } => {
       if (rows !== undefined && y === rows) {
-        const hit = footerKeyRanges().find((range) => x >= range.start && x <= range.end);
+        const hit = footerKeyRanges(columns).find((range) => x >= range.start && x <= range.end);
         return hit ? { kind: "footer", name: hit.name } : { kind: "none" };
       }
       const line = currentLines[y - firstTaskRow + start];
@@ -1049,7 +1049,7 @@ export const TuiApp = ({ store, testSignals, welcome = false, terminalRows }: Tu
     if (line.kind === "sep") {
       return layout.cards
         ? <GroupHeading key={`sep-${line.groupKey}-${position}`} groupKey={line.groupKey} name={line.name} count={line.count} />
-        : <GroupSeparator key={`sep-${line.groupKey}-${position}`} groupKey={line.groupKey} name={line.name} count={line.count} width={Math.max(20, (columns ?? 100) - 4)} />;
+        : <GroupSeparator key={`sep-${line.groupKey}-${position}`} groupKey={line.groupKey} name={line.name} count={line.count} width={Math.max(20, contentWidth(columns) - 4)} />;
     }
     const common = {
       task: line.task,
@@ -1074,21 +1074,21 @@ export const TuiApp = ({ store, testSignals, welcome = false, terminalRows }: Tu
     <Box flexDirection="column" {...(rows !== undefined ? { height: rows } : {})}>
       <Banner columns={columns} rows={rows} mode={layout.banner} />
       <TopBar query={state.query} sortMode={state.sortMode} tasks={tasks} clock={clock} timezone={config?.agenda.timezone} marked={state.marked.length} projects={projects} project={state.project} showTitle={bannerRows(columns, rows, layout.banner) === 0} columns={columns} />
-      {focusView ? <Box flexDirection="column" width={contentWidth(columns)} marginLeft={contentLeft(columns)} paddingLeft={1} paddingRight={1}>
+      {focusView ? <Box justifyContent="space-between" width={contentWidth(columns)} marginLeft={contentLeft(columns)} paddingLeft={1} paddingRight={1}>
         <Text bold color={C.accent}>GTD / Flashcard</Text>
-        <Text color={C.dim}>{`最多 ${config?.focus.count ?? 2} 件 · d 完成 · :list 返回清单 · :gtd 数量 修改数量`}</Text>
+        <Text color={C.dim}>{`最多 ${config?.focus.count ?? 2} 件 · d 完成 · :list 返回`}</Text>
       </Box> : <ViewBar view={state.view} showUnscheduled={state.showUnscheduled} counts={counts} window={window} columns={columns} />}
       {layout.cards
         ? <Box flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden" width={contentWidth(columns)} marginLeft={contentLeft(columns)} paddingLeft={1} paddingRight={1}>{body}</Box>
         : (
-          <Box flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden" borderStyle={SKIN.border} borderColor={C.border} paddingLeft={1} paddingRight={1}>
+          <Box flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden" borderStyle={SKIN.border} borderColor={C.border} width={contentWidth(columns)} marginLeft={contentLeft(columns)} paddingLeft={1} paddingRight={1}>
             <TableHeader cols={cols} />
             {body}
           </Box>
         )}
       <PreviewLine state={state} levels={levels} toast={toastVisible ? state.flashMessage : undefined} columns={columns} />
       <InputBar state={state} columns={columns} compact={layout.compact} />
-      <FooterBar pressed={pressedButton} hovered={hoveredButton} />
+      <FooterBar pressed={pressedButton} hovered={hoveredButton} columns={columns} />
     </Box>
   );
 };

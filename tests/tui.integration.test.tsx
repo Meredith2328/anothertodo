@@ -139,7 +139,7 @@ describe("stage 7 Ink TUI integration", () => {
     const closeAction = signals.action();
     app.stdin.write("x");
     await closeAction;
-    expect(app.lastFrame()).toContain("ANOTHER TODO");
+    expect(app.lastFrame()).toContain("标签 / 提醒");
     expect(app.lastFrame()).not.toContain("atd 帮助");
   });
 
@@ -278,8 +278,8 @@ describe("footer mouse interaction", () => {
   });
 
   it("clicking a task row hits that exact row (mapping regression)", async () => {
-    // cards 布局：y=1 顶栏，y=2 组标题，y=3 首个任务。点击首任务行
-    // 应直接切换完成（该行默认已选中）；若映射偏移一行则会点到组标题无效果。
+    // 默认 table + full 横幅：y=1..5 横幅，y=6 顶栏，y=7 视图栏，y=8 上边框，y=9 表头，y=10 组标题，y=11 首个任务。
+    // 点击首任务行应直接切换完成（该行默认已选中）；若映射偏移一行则会点到组标题无效果。
     const dir = await mkdtemp(join(tmpdir(), "atd-ink-"));
     const store = new Store(dir);
     await store.save(parseTask({ id: "00000043", title: "点行选中", status: "todo", tags: [], reminders: [], entry: "2026-08-20T10:00:00Z", modified: "2026-08-20T10:00:00Z" }));
@@ -288,7 +288,7 @@ describe("footer mouse interaction", () => {
     await signals.ready();
     await signals.data();
     const mutation = signals.mutation();
-    emitMouse({ kind: "press", button: 0, x: 20, y: 5 });
+    emitMouse({ kind: "press", button: 0, x: 20, y: 11 });
     const result = await mutation;
     expect(result.kind).toBe("success");
     expect((await store.get("00000043"))?.status).toBe("done");
@@ -314,7 +314,7 @@ describe("footer mouse interaction", () => {
     const closeAction = signals.action();
     app.stdin.write("\u001b");
     await closeAction;
-    expect(app.lastFrame()).toContain("ANOTHER TODO");
+    expect(app.lastFrame()).toContain("标签 / 提醒");
   });
 
   it("asks before deleting and does nothing when the answer is not yes", async () => {
@@ -558,9 +558,9 @@ describe("focus views with isolated task stores", () => {
     const { app, signals, press } = await boot(store);
     await press("5"); expect(app.lastFrame()).toContain("这个范围暂无已安排事项");
     expect(app.lastFrame()).toContain("未安排 2 项"); await press("b");
-    emitMouse({ kind: "press", button: 0, x: 15, y: 6 }); // 空白不选择也不完成
+    emitMouse({ kind: "press", button: 0, x: 15, y: 12 }); // 空白不选择也不完成
     expect((await store.get("00000301"))?.status).toBe("todo");
-    const action = signals.action(); emitMouse({ kind: "press", button: 0, x: 15, y: 7 });
+    const action = signals.action(); emitMouse({ kind: "press", button: 0, x: 15, y: 13 });
     // 鼠标行选择不发 action signal，等 React 完成渲染再按完成键
     await new Promise((resolve) => setTimeout(resolve, 50));
     const mutation = signals.mutation(); app.stdin.write("d");
@@ -582,7 +582,7 @@ describe("focus chrome and responsive ASCII", () => {
     await signals.ready(); await signals.data();
     let action = signals.action(); app.stdin.write("e"); await action;
     action = signals.action(); app.stdin.write("补充"); await action;
-    action = signals.action(); emitMouse({ kind: "press", button: 0, x: 12, y: 2 }); await action;
+    action = signals.action(); emitMouse({ kind: "press", button: 0, x: 12, y: 7 }); await action;
     expect(app.lastFrame()).toContain("编辑中"); expect(app.lastFrame()).toContain("原任务补充");
     const mutation = signals.mutation(); app.stdin.write("\n"); await mutation;
     expect((await store.get("00000401"))?.title).toBe("原任务补充");
@@ -717,12 +717,12 @@ describe("completion feedback in the real TUI", () => {
     const store = await fixture(); await setConfigValue("ui.line_spacing", "1", store.paths.dir);
     const { app, signals } = await boot(store);
     const mutation = signals.mutation(); app.stdin.write("d"); await mutation;
-    emitMouse({ kind: "press", button: 0, x: 15, y: 5 }); // checked temporary row
+    emitMouse({ kind: "press", button: 0, x: 15, y: 11 }); // checked temporary row
     expect((await store.get("00000601"))?.status).toBe("done");
     expect((await store.get("00000602"))?.status).toBe("todo");
     await expect.poll(() => (app.lastFrame() ?? "").indexOf("本次阅读") > (app.lastFrame() ?? "").indexOf("下一件")).toBe(true);
-    // bottom heading is now row 7 (group heading / row / gap / completed heading)
-    emitMouse({ kind: "press", button: 0, x: 15, y: 7 });
+    // table layout: y=10 group sep, y=11 下一件, y=12 已完成 sep
+    emitMouse({ kind: "press", button: 0, x: 15, y: 12 });
     await expect.poll(() => app.lastFrame()).toContain("以前完成");
   });
 });

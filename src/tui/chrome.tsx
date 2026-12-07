@@ -47,7 +47,7 @@ export const Banner = ({ columns, rows, mode }: { columns: number | undefined; r
   const lines = bannerLines(columns, rows, mode);
   if (lines.length === 1 && lines[0] === BANNER_LINE) return null;
   return (
-    <Box flexDirection="column" paddingLeft={1} paddingRight={1}>
+    <Box flexDirection="column" paddingLeft={1} paddingRight={1} width={contentWidth(columns)} marginLeft={contentLeft(columns)}>
       {lines.map((line, index) => (
         <Text key={index} wrap="truncate" color={BANNER_COLORS[index % BANNER_COLORS.length] ?? C.hot}>{line}</Text>
       ))}
@@ -122,20 +122,28 @@ export const viewKeyRanges = (columns: number | undefined): Array<{ key: string;
 export const ViewBar = ({ view, showUnscheduled, counts, window, columns }: {
   view: AgendaView; showUnscheduled: boolean; counts: { unscheduled: number; outside: number }; window: ViewWindow | undefined; columns: number | undefined;
 }): React.ReactElement => {
-  const range = !window || view === "all" ? "完整清单" : view === "hour"
-    ? `${window.now.slice(11, 16)}–${window.hourEnd.slice(0, 10) === window.today ? "" : window.hourEnd.slice(5, 10) + " "}${window.hourEnd.slice(11, 16)} · 含在做、逾期和今天未定时事项`
-    : `今天至 ${window.recentEnd.slice(5, 10)} · 含在做和逾期`;
-  return <Box flexDirection="column" width={contentWidth(columns)} marginLeft={contentLeft(columns)} paddingLeft={1} paddingRight={1}>
-    <Text wrap="truncate">{VIEW_ORDER.map((item, index) => <Text key={item} bold={view === item} underline={view === item} color={view === item ? C.accent : C.dim}>{viewTab(item, index, columns)}</Text>)}<Text color={C.dimmer}>f 切换</Text></Text>
-    <Text wrap="truncate"><Text color={counts.unscheduled ? C.yellow : C.dim}>{`未安排 ${counts.unscheduled}${view === "all" ? " 项" : showUnscheduled ? " 项 · b 收起" : " 项 · b 展开"}`}</Text><Text color={C.dimmer}>{`  ${range}${counts.outside ? ` · 范围外 ${counts.outside} 项（3 全部）` : ""}`}</Text></Text>
-  </Box>;
+  const range = !window || view === "all" ? "" : view === "hour"
+    ? `${window.now.slice(11, 16)}–${window.hourEnd.slice(0, 10) === window.today ? "" : window.hourEnd.slice(5, 10) + " "}${window.hourEnd.slice(11, 16)}`
+    : `至 ${window.recentEnd.slice(5, 10)}`;
+  const rightMeta = view === "all" ? null : (
+    <Text wrap="truncate">
+      <Text color={counts.unscheduled ? C.yellow : C.dim}>{`未安排 ${counts.unscheduled} 项 · ${showUnscheduled ? "b 收起" : "b 展开"}`}</Text>
+      {range || counts.outside ? <Text color={C.dimmer}>{`${range ? `  ${range}` : ""}${counts.outside ? ` · 范围外 ${counts.outside} 项` : ""}`}</Text> : null}
+    </Text>
+  );
+  return (
+    <Box justifyContent="space-between" width={contentWidth(columns)} marginLeft={contentLeft(columns)} paddingLeft={1} paddingRight={1}>
+      <Text wrap="truncate">{VIEW_ORDER.map((item, index) => <Text key={item} bold={view === item} underline={view === item} color={view === item ? C.accent : C.dim}>{viewTab(item, index, columns)}</Text>)}</Text>
+      {rightMeta}
+    </Box>
+  );
 };
 
 /** 提示行：正在输入时显示解析预览，否则显示最近一条操作反馈（toast）或上下文提示 */
 export const PreviewLine = ({ state, levels, toast, columns }: { state: TuiState; levels: string[]; toast?: string | undefined; columns: number | undefined }): React.ReactElement => {
   const width = contentWidth(columns);
   const left = contentLeft(columns);
-  const line = (node: React.ReactNode): React.ReactElement => <Box paddingLeft={2} paddingRight={2} width={width} marginLeft={left}>{node}</Box>;
+  const line = (node: React.ReactNode): React.ReactElement => <Box paddingLeft={1} paddingRight={1} width={width} marginLeft={left}>{node}</Box>;
   if (!state.input) {
     if (toast) {
       // 完成类消息用绿色，出错用红色，其余是普通提示色
@@ -143,8 +151,8 @@ export const PreviewLine = ({ state, levels, toast, columns }: { state: TuiState
       return line(<Text wrap="truncate" color={tone}>{`› ${toast}`}</Text>);
     }
     const hint = state.mode.kind === "list"
-      ? "清单区：j/k 移动 · d 完成 · l 详情 · 空格多选 · 打字即添加 · : 命令 · ? 帮助"
-      : "输入区：Enter 提交 · Ctrl+V 切视图 · Esc 回清单";
+      ? "清单区：j/k 移动 · d 完成 · l 详情 · : 命令 · ? 帮助"
+      : "输入区：Enter 提交 · Esc 回清单";
     return line(<Text wrap="truncate"><Text color={C.accent}>› </Text><Text color={C.dimmer}>{hint}</Text></Text>);
   }
   if (state.input.startsWith(":") || state.input.startsWith("/")) {
@@ -202,9 +210,9 @@ const FOOTER_GAP = 2;
 // 平面按钮 = 键帽 ` x `(3 列) + 标签 ` 帮助 `(标签宽 + 2 列)；立体按钮左右各多留一格，更像一颗真按钮
 const buttonWidth = (label: string): number => 3 + displayWidth(label) + 2 + (raised() ? 2 : 0);
 // 每个 Footer 按钮的屏幕列区间（1 起，只含按钮本体）。Box paddingLeft=1 占第 1 列。
-export const footerKeyRanges = (): Array<{ name: FooterButton; start: number; end: number }> => {
+export const footerKeyRanges = (columns?: number | undefined): Array<{ name: FooterButton; start: number; end: number }> => {
   const ranges: Array<{ name: FooterButton; start: number; end: number }> = [];
-  let column = 2; // paddingLeft 1 → 内容从第 2 列开始
+  let column = contentLeft(columns) + 2; // marginLeft + paddingLeft 1 → 内容从第 2 列开始
   for (const entry of FOOTER_KEYS) {
     const width = buttonWidth(entry.label);
     ranges.push({ name: entry.name, start: column, end: column + width - 1 });
@@ -226,11 +234,11 @@ export const footerHeight = (): number => raised() ? 3 : 1;
  * raised：三行同一块底色，顶行用 ▔ 画一道受光的亮边，底行用 ▁ 画一道背光的暗边，
  * 中间是居中的文字。按下时亮暗边对调、底色压暗，看起来就是按钮被按进去了。
  */
-export const FooterBar = ({ pressed, hovered }: { pressed?: FooterButton | undefined; hovered?: FooterButton | undefined } = {}): React.ReactElement => {
+export const FooterBar = ({ pressed, hovered, columns }: { pressed?: FooterButton | undefined; hovered?: FooterButton | undefined; columns?: number | undefined } = {}): React.ReactElement => {
   const look = SKIN.button;
   if (!raised()) {
     return (
-      <Box paddingLeft={1} paddingRight={1}>
+      <Box paddingLeft={1} paddingRight={1} width={contentWidth(columns)} marginLeft={contentLeft(columns)}>
         <Text wrap="truncate">
           {FOOTER_KEYS.map((entry) => {
             const down = pressed === entry.name;
@@ -270,7 +278,7 @@ export const FooterBar = ({ pressed, hovered }: { pressed?: FooterButton | undef
     </Text>
   );
   return (
-    <Box flexDirection="column" paddingLeft={1} paddingRight={1}>
+    <Box flexDirection="column" paddingLeft={1} paddingRight={1} width={contentWidth(columns)} marginLeft={contentLeft(columns)}>
       {row("top")}
       {row("face")}
       {row("bottom")}
