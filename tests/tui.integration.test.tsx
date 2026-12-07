@@ -278,7 +278,7 @@ describe("footer mouse interaction", () => {
   });
 
   it("clicking a task row hits that exact row (mapping regression)", async () => {
-    // 默认 table + full 横幅：y=1..5 横幅，y=6 顶栏，y=7 视图栏，y=8 上边框，y=9 表头，y=10 组标题，y=11 首个任务。
+    // 默认 table + full 横幅（统计在横幅右侧）：y=1..5 横幅，y=6 导航行，y=7 上边框，y=8 表头，y=9 组标题，y=10 首个任务。
     // 点击首任务行应直接切换完成（该行默认已选中）；若映射偏移一行则会点到组标题无效果。
     const dir = await mkdtemp(join(tmpdir(), "atd-ink-"));
     const store = new Store(dir);
@@ -288,7 +288,7 @@ describe("footer mouse interaction", () => {
     await signals.ready();
     await signals.data();
     const mutation = signals.mutation();
-    emitMouse({ kind: "press", button: 0, x: 20, y: 11 });
+    emitMouse({ kind: "press", button: 0, x: 20, y: 10 });
     const result = await mutation;
     expect(result.kind).toBe("success");
     expect((await store.get("00000043"))?.status).toBe("done");
@@ -558,9 +558,9 @@ describe("focus views with isolated task stores", () => {
     const { app, signals, press } = await boot(store);
     await press("5"); expect(app.lastFrame()).toContain("这个范围暂无已安排事项");
     expect(app.lastFrame()).toContain("未安排 2 项"); await press("b");
-    emitMouse({ kind: "press", button: 0, x: 15, y: 12 }); // 空白不选择也不完成
+    emitMouse({ kind: "press", button: 0, x: 15, y: 11 }); // 空白不选择也不完成
     expect((await store.get("00000301"))?.status).toBe("todo");
-    const action = signals.action(); emitMouse({ kind: "press", button: 0, x: 15, y: 13 });
+    const action = signals.action(); emitMouse({ kind: "press", button: 0, x: 15, y: 12 });
     // 鼠标行选择不发 action signal，等 React 完成渲染再按完成键
     await new Promise((resolve) => setTimeout(resolve, 50));
     const mutation = signals.mutation(); app.stdin.write("d");
@@ -582,7 +582,7 @@ describe("focus chrome and responsive ASCII", () => {
     await signals.ready(); await signals.data();
     let action = signals.action(); app.stdin.write("e"); await action;
     action = signals.action(); app.stdin.write("补充"); await action;
-    action = signals.action(); emitMouse({ kind: "press", button: 0, x: 12, y: 7 }); await action;
+    action = signals.action(); emitMouse({ kind: "press", button: 0, x: 12, y: 6 }); await action;
     expect(app.lastFrame()).toContain("编辑中"); expect(app.lastFrame()).toContain("原任务补充");
     const mutation = signals.mutation(); app.stdin.write("\n"); await mutation;
     expect((await store.get("00000401"))?.title).toBe("原任务补充");
@@ -717,12 +717,33 @@ describe("completion feedback in the real TUI", () => {
     const store = await fixture(); await setConfigValue("ui.line_spacing", "1", store.paths.dir);
     const { app, signals } = await boot(store);
     const mutation = signals.mutation(); app.stdin.write("d"); await mutation;
-    emitMouse({ kind: "press", button: 0, x: 15, y: 11 }); // checked temporary row
+    emitMouse({ kind: "press", button: 0, x: 15, y: 10 }); // checked temporary row
     expect((await store.get("00000601"))?.status).toBe("done");
     expect((await store.get("00000602"))?.status).toBe("todo");
     await expect.poll(() => (app.lastFrame() ?? "").indexOf("本次阅读") > (app.lastFrame() ?? "").indexOf("下一件")).toBe(true);
-    // table layout: y=10 group sep, y=11 下一件, y=12 已完成 sep
-    emitMouse({ kind: "press", button: 0, x: 15, y: 12 });
+    // table layout: y=9 group sep, y=10 下一件, y=11 已完成 sep
+    emitMouse({ kind: "press", button: 0, x: 15, y: 11 });
     await expect.poll(() => app.lastFrame()).toContain("以前完成");
+  });
+});
+
+describe("header navigation row", () => {
+  afterEach(() => cleanup());
+  it("switches views by clicking chips and cycles projects by clicking the right-aligned project indicator", async () => {
+    const store = new Store(await mkdtemp(join(tmpdir(), "atd-header-")));
+    await store.save(parseTask({ id: "00000901", title: "季度复盘", status: "todo", project: "Q4" }));
+    await store.save(parseTask({ id: "00000902", title: "评审", status: "todo", project: "产品" }));
+    const signals = createSignals();
+    const app = render(<TuiApp store={store} testSignals={signals.signals} terminalRows={30} />);
+    await signals.ready(); await signals.data();
+    const navRow = (): string => (app.lastFrame() ?? "").split("\n")[5] ?? "";
+    expect(navRow()).toMatch(/^ {2}全部 {2}近期 {2}1小时 +◈ 全部 ⇥$/u);
+    // 100 列终端：项目指示「◈ 全部 ⇥」右对齐到第 99 列（右边留 1 格），占 92–99 列；点它切到第一个项目
+    let action = signals.action(); emitMouse({ kind: "press", button: 0, x: 97, y: 6 }); await action;
+    expect(navRow()).toContain("◈ Q4 ⇥");
+    expect(app.lastFrame()).not.toContain("评审");
+    // 点「近期」色块切视图
+    action = signals.action(); emitMouse({ kind: "press", button: 0, x: 10, y: 6 }); await action;
+    expect(navRow()).toContain("未安排");
   });
 });

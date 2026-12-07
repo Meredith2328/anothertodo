@@ -27,7 +27,7 @@ import { setMouseTracking, subscribeMouse, type MouseEvent } from "./mouse.js";
 import {
   CardRow, EmptyState, GroupHeading, GroupSeparator, TableHeader, TaskRow, tableColumns,
 } from "./rows.js";
-import { Banner, FooterBar, InputBar, PreviewLine, TopBar, ViewBar, viewKeyRanges, bannerRows, contentLeft, contentWidth, footerHeight, footerKeyRanges, inputHeight, setTightLayout, type FooterButton } from "./chrome.js";
+import { Banner, FooterBar, InputBar, PreviewLine, TopBar, ViewBar, viewKeyRanges, contentLeft, contentWidth, footerHeight, footerKeyRanges, headerRows, headerStats, inputHeight, projectLabel, projectRange, setTightLayout, sideStats, type FooterButton } from "./chrome.js";
 import {
   CONFIRM_LINES, ConfirmModal, DetailModal, DepsModal, GraphModal, HelpModal, HistoryModal, ModalShell, SettingsModal, WELCOME_LINES, WelcomeModal,
   detailLines, depsLines, depsRoom, graphRoom, helpLines, historyLines, listStart, modalPad, settingsLines, settingsRows, type DepsCandidate,
@@ -125,13 +125,13 @@ const layoutOf = (config: Config | undefined): Layout => ({
   compact: config?.ui.density === "compact",
   banner: config?.ui.banner ?? "full",
 });
-// 清单区上面：横幅 + 顶栏 1 + 视图栏 1（表格布局再加上边框 1 + 表头 1）；
+// 清单区上面：横幅（可能带统计列）+ 统计行（横幅放不下时）+ 导航行 1（表格布局再加上边框 1 + 表头 1）；
 // 下面：提示行 1 + 输入框 + Footer（表格布局再加下边框 1）
 const listChrome = (columns: number | undefined, rows: number | undefined, layout: Layout): number =>
-  bannerRows(columns, rows, layout.banner) + 2 + (layout.cards ? 0 : 3) + 1 + inputHeight(layout.compact) + footerHeight();
+  headerRows(columns, rows, layout.banner) + 1 + (layout.cards ? 0 : 3) + 1 + inputHeight(layout.compact) + footerHeight();
 /** 清单第一行的屏幕行号（1 起），鼠标点任务行按它换算 */
 const firstListRow = (columns: number | undefined, rows: number | undefined, layout: Layout): number =>
-  bannerRows(columns, rows, layout.banner) + (layout.cards ? 3 : 5);
+  headerRows(columns, rows, layout.banner) + (layout.cards ? 2 : 4);
 
 export const TuiApp = ({ store, testSignals, welcome = false, terminalRows }: TuiProps): React.ReactElement => {
   const { exit } = useApp();
@@ -888,6 +888,8 @@ export const TuiApp = ({ store, testSignals, welcome = false, terminalRows }: Tu
   historyStepsRef.current = historySteps.length;
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
+  const projectsRef = useRef(projects);
+  projectsRef.current = projects;
   const firstRowRef = useRef(firstTaskRow);
   firstRowRef.current = firstTaskRow;
   const indexRef = useRef({ deps: depsIndex, graph: graphIndex });
@@ -999,14 +1001,16 @@ export const TuiApp = ({ store, testSignals, welcome = false, terminalRows }: Tu
       }
       return;
     }
-    const viewRow = bannerRows(columns, rows, layoutRef.current.banner) + 2;
+    const viewRow = headerRows(columns, rows, layoutRef.current.banner) + 1;
     if (event.y === viewRow) {
+      const listState: TuiState = { ...currentState, mode: { kind: "list" } };
       const hit = viewKeyRanges(columns).find((range) => event.x >= range.start && event.x <= range.end);
-      if (hit) keyboardRef.current({ ...currentState, mode: { kind: "list" } }, selectedRef.current, hit.key, { ctrl: false });
-      return;
-    }
-    if (event.y === viewRow + 1) {
-      keyboardRef.current({ ...currentState, mode: { kind: "list" } }, selectedRef.current, "b", { ctrl: false });
+      if (hit) { keyboardRef.current(listState, selectedRef.current, hit.key, { ctrl: false }); return; }
+      const project = projectRange(columns, projectLabel(projectsRef.current, currentState.project));
+      if (project && event.x >= project.start && event.x <= project.end) { keyboardRef.current(listState, selectedRef.current, "\t", { ctrl: false }); return; }
+      // 聚焦视图里点色块右边的「未安排 N 项 · b 展开」：同按 b
+      const chipsEnd = viewKeyRanges(columns).at(-1)?.end ?? 0;
+      if (currentState.view !== "all" && event.x > chipsEnd && (!project || event.x < project.start)) keyboardRef.current(listState, selectedRef.current, "b", { ctrl: false });
       return;
     }
     // 点击输入框区域：聚焦输入
@@ -1070,14 +1074,16 @@ export const TuiApp = ({ store, testSignals, welcome = false, terminalRows }: Tu
     ? <Text color={C.dim}>这个范围暂无已安排事项。{counts.unscheduled ? `未安排 ${counts.unscheduled} 项，按 b 展开。` : "按 3 查看全部。"}</Text>
     : lines.length === 0 ? <EmptyState filtered={filtered} /> : windowLines.map(renderLine);
 
+  const stats = headerStats(tasks, clock, config?.agenda.timezone);
+  const statsInBanner = sideStats(columns, rows, layout.banner);
   return (
     <Box flexDirection="column" {...(rows !== undefined ? { height: rows } : {})}>
-      <Banner columns={columns} rows={rows} mode={layout.banner} />
-      <TopBar query={state.query} sortMode={state.sortMode} tasks={tasks} clock={clock} timezone={config?.agenda.timezone} marked={state.marked.length} projects={projects} project={state.project} showTitle={bannerRows(columns, rows, layout.banner) === 0} columns={columns} />
+      <Banner columns={columns} rows={rows} mode={layout.banner} stats={stats} />
+      {statsInBanner ? null : <TopBar stats={stats} showTitle={headerRows(columns, rows, layout.banner) === 1} columns={columns} />}
       {focusView ? <Box justifyContent="space-between" width={contentWidth(columns)} marginLeft={contentLeft(columns)} paddingLeft={1} paddingRight={1}>
         <Text bold color={C.accent}>GTD / Flashcard</Text>
         <Text color={C.dim}>{`最多 ${config?.focus.count ?? 2} 件 · d 完成 · :list 返回`}</Text>
-      </Box> : <ViewBar view={state.view} showUnscheduled={state.showUnscheduled} counts={counts} window={window} columns={columns} />}
+      </Box> : <ViewBar view={state.view} showUnscheduled={state.showUnscheduled} counts={counts} window={window} columns={columns} projects={projects} project={state.project} marked={state.marked.length} query={state.query} sortMode={state.sortMode} />}
       {layout.cards
         ? <Box flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden" width={contentWidth(columns)} marginLeft={contentLeft(columns)} paddingLeft={1} paddingRight={1}>{body}</Box>
         : (

@@ -43,6 +43,7 @@ const normalizeFrame = (frame: string): string =>
       line
         .replace(/[ \t]+$/g, "")
         .replace(/(进行中 \d+\s+)\d{2}:\d{2}$/u, "$115:30")
+        .replace(/\d{1,2}月\d{1,2}日 周[日一二三四五六]  \d{2}:\d{2}/u, "12月7日 周一  15:30")
         .replace(/◷\d{2}-\d{2} (\d{2}:\d{2})/gu, "◷MM-DD $1"),
     )
     .join("\n");

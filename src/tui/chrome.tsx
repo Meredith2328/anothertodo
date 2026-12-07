@@ -6,7 +6,7 @@ import { Box, Text } from "ink";
 import type { Config, Task } from "../contracts.js";
 import { preview } from "../core/parse.js";
 import { ACTIVE_STATES, isOverdue, localDate, localNow } from "../core/task.js";
-import { VIEW_ORDER, VIEW_LABEL, wallNow, type AgendaView, type ViewWindow } from "../core/views.js";
+import { VIEW_ORDER, wallNow, type AgendaView, type ViewWindow } from "../core/views.js";
 import { displayWidth } from "../core/width.js";
 import type { TuiState } from "./state.js";
 import {
@@ -43,98 +43,148 @@ export const bannerRows = (columns: number | undefined, rows: number | undefined
   return lines.length === 1 && lines[0] === BANNER_LINE ? 0 : lines.length;
 };
 
-export const Banner = ({ columns, rows, mode }: { columns: number | undefined; rows: number | undefined; mode: BannerMode }): React.ReactElement | null => {
+export const Banner = ({ columns, rows, mode, stats }: { columns: number | undefined; rows: number | undefined; mode: BannerMode; stats?: HeaderStats | undefined }): React.ReactElement | null => {
   const lines = bannerLines(columns, rows, mode);
   if (lines.length === 1 && lines[0] === BANNER_LINE) return null;
+  const side = stats && sideStats(columns, rows, mode);
   return (
-    <Box flexDirection="column" paddingLeft={1} paddingRight={1} width={contentWidth(columns)} marginLeft={contentLeft(columns)}>
-      {lines.map((line, index) => (
-        <Text key={index} wrap="truncate" color={BANNER_COLORS[index % BANNER_COLORS.length] ?? C.hot}>{line}</Text>
-      ))}
+    <Box justifyContent="space-between" paddingLeft={1} paddingRight={1} width={contentWidth(columns)} marginLeft={contentLeft(columns)}>
+      <Box flexDirection="column">
+        {lines.map((line, index) => (
+          <Text key={index} wrap="truncate" color={BANNER_COLORS[index % BANNER_COLORS.length] ?? C.hot}>{line}</Text>
+        ))}
+      </Box>
+      {side ? <StatsColumn stats={stats} /> : null}
+    </Box>
+  );
+};
+
+/** 顶部统计：日期时间、今天到期、逾期、进行中 */
+export type HeaderStats = { date: string; hhmm: string; dueToday: number; overdue: number; active: number };
+const WEEKDAY = "日一二三四五六";
+export const headerStats = (tasks: Task[], clock: Date, timezone = "Asia/Shanghai"): HeaderStats => {
+  const wall = wallNow(clock, timezone);
+  const today = wall.slice(0, 10);
+  const weekday = WEEKDAY[new Date(`${today}T00:00:00Z`).getUTCDay()] ?? "";
+  return {
+    date: `${Number(today.slice(5, 7))}月${Number(today.slice(8, 10))}日 周${weekday}`,
+    hhmm: wall.slice(11, 16),
+    dueToday: tasks.filter((task) => (task.status === "todo" || task.status === "meeting") && task.due !== undefined && localDate(task.due) === today).length,
+    overdue: tasks.filter((task) => isOverdue(task, today)).length,
+    active: tasks.filter((task) => ACTIVE_STATES.has(task.status)).length,
+  };
+};
+
+const STAT_LABEL_WIDTH = 9;
+const STATS_WIDTH = 19;
+/** 大字横幅右侧放得下统计列时，统计竖排在横幅右边，省掉单独的统计行 */
+export const sideStats = (columns: number | undefined, rows: number | undefined, mode: BannerMode): boolean => {
+  const lines = bannerLines(columns, rows, mode);
+  if (lines.length < 4) return false;
+  const bannerWidth = Math.max(...lines.map((line) => displayWidth(line)));
+  return contentWidth(columns) >= bannerWidth + STATS_WIDTH + 4;
+};
+/** 清单上方、导航行之前占几行：横幅 +（统计没放进横幅时的）统计行 */
+export const headerRows = (columns: number | undefined, rows: number | undefined, mode: BannerMode): number =>
+  bannerRows(columns, rows, mode) + (sideStats(columns, rows, mode) ? 0 : 1);
+
+const StatsColumn = ({ stats }: { stats: HeaderStats }): React.ReactElement => {
+  const stat = (label: string, value: number, color: string): React.ReactElement => (
+    <Text>
+      <Text color={C.dim}>{label + " ".repeat(Math.max(1, STAT_LABEL_WIDTH - displayWidth(label)))}</Text>
+      <Text bold color={color}>{String(value).padStart(3)}</Text>
+    </Text>
+  );
+  return (
+    <Box flexDirection="column" alignItems="flex-end">
+      <Text><Text color={C.dim}>{`${stats.date}  `}</Text><Text bold>{stats.hhmm}</Text></Text>
+      {stat("今天", stats.dueToday, stats.dueToday ? C.accent : C.dim)}
+      {stat("逾期", stats.overdue, stats.overdue ? C.overdue : C.dim)}
+      {stat("进行中", stats.active, C.dim)}
     </Box>
   );
 };
 
 /**
- * 顶栏：左边标题（一行横幅模式）或项目页签，右边是三个数字和时间。
+ * 统计行：横幅右侧放不下统计列时才出现。左边是一行标题（一行横幅模式），右边是三个数字和时间。
  * 数字用文字说明，不用 ! ● ∑ 这类要猜的符号。
  */
-export const TopBar = ({ query, sortMode, tasks, clock, marked = 0, projects, project, showTitle, columns, timezone = "Asia/Shanghai" }: {
-  timezone?: string | undefined;
-  query: string;
-  sortMode: "levels" | "urgency";
-  tasks: Task[];
-  clock: Date;
-  marked?: number;
-  projects: string[];
-  project: string | undefined;
-  showTitle: boolean;
-  columns: number | undefined;
-}): React.ReactElement => {
-  const today = wallNow(clock, timezone).slice(0, 10);
-  const overdue = tasks.filter((task) => isOverdue(task, today)).length;
-  const dueToday = tasks.filter((task) => (task.status === "todo" || task.status === "meeting") && task.due !== undefined && localDate(task.due) === today).length;
-  const active = tasks.filter((task) => ACTIVE_STATES.has(task.status)).length;
-  const hhmm = wallNow(clock, timezone).slice(11, 16);
+export const TopBar = ({ stats, showTitle, columns }: { stats: HeaderStats; showTitle: boolean; columns: number | undefined }): React.ReactElement => {
   const narrow = columns !== undefined && columns < 70;
-  const tabs = projects.length ? ["全部", ...projects] : [];
   return (
     <Box justifyContent="space-between" paddingLeft={1} paddingRight={1} width={contentWidth(columns)} marginLeft={contentLeft(columns)}>
+      <Text wrap="truncate">{showTitle ? <Text bold color={C.accent}>{BANNER_LINE}</Text> : null}</Text>
       <Text wrap="truncate">
-        {showTitle ? <Text bold color={C.accent}>{BANNER_LINE}</Text> : null}
-        {showTitle && tabs.length ? <Text color={C.dimmer}>{"   "}</Text> : null}
-        {tabs.map((name) => {
-          const current = name === "全部" ? project === undefined : project === name;
-          return (
-            <React.Fragment key={name}>
-              <Text bold={current} color={current ? C.accent : C.dim} {...(current ? { underline: true } : {})}>{name}</Text>
-              <Text>{"  "}</Text>
-            </React.Fragment>
-          );
-        })}
-      </Text>
-      <Text wrap="truncate">
-        {marked ? <Text bold color={C.hot}>{`已选 ${marked}   `}</Text> : null}
-        {query ? <Text color={C.yellow}>{`过滤 ${query}   `}</Text> : null}
-        {sortMode === "urgency" ? <Text color={C.accent}>{`${MODE_LABEL[sortMode]} 排序   `}</Text> : null}
         {narrow ? null : <Text color={C.dim}>今天 </Text>}
-        <Text bold color={dueToday ? C.accent : C.dim}>{String(dueToday)}</Text>
+        <Text bold color={stats.dueToday ? C.accent : C.dim}>{String(stats.dueToday)}</Text>
         <Text color={C.dim}>{narrow ? " · " : " · 逾期 "}</Text>
-        <Text bold color={overdue ? C.overdue : C.dim}>{String(overdue)}</Text>
+        <Text bold color={stats.overdue ? C.overdue : C.dim}>{String(stats.overdue)}</Text>
         <Text color={C.dim}>{narrow ? " · " : " · 进行中 "}</Text>
-        <Text bold color={C.dim}>{String(active)}</Text>
-        <Text color={C.dimmer}>{`   ${hhmm}`}</Text>
+        <Text bold color={C.dim}>{String(stats.active)}</Text>
+        <Text color={C.dimmer}>{`   ${stats.hhmm}`}</Text>
       </Text>
     </Box>
   );
 };
 
-const viewTab = (view: AgendaView, index: number, columns: number | undefined): string => `${index + 3} ${view === "hour" && columns !== undefined && columns < 70 ? "一小时" : VIEW_LABEL[view]}  `;
+// 视图切换做成一组连在一起的色块按钮；快捷键 3 / 4 / 5 / f 照旧可用，写在帮助里
+const VIEW_CHIP: Record<AgendaView, string> = { all: "全部", recent: "近期", hour: "1小时" };
+const viewChip = (view: AgendaView): string => ` ${VIEW_CHIP[view]} `;
+/** 视图色块的屏幕列区间（1 起）。Box marginLeft + paddingLeft 1 → 内容从 contentLeft + 2 列开始 */
 export const viewKeyRanges = (columns: number | undefined): Array<{ key: string; start: number; end: number }> => {
   let cursor = contentLeft(columns) + 2;
   return VIEW_ORDER.map((view, index) => {
-    const width = displayWidth(viewTab(view, index, columns));
-    const range = { key: String(index + 3), start: cursor, end: cursor + width - 3 };
+    const width = displayWidth(viewChip(view));
+    const range = { key: String(index + 3), start: cursor, end: cursor + width - 1 };
     cursor += width;
     return range;
   });
 };
-export const ViewBar = ({ view, showUnscheduled, counts, window, columns }: {
+/** 右侧项目指示「◈ 全部 ⇥」：没有项目时不显示；点它或按 Tab 切换项目 */
+export const projectLabel = (projects: string[], project: string | undefined): string =>
+  projects.length ? `◈ ${project ?? "全部"} ⇥` : "";
+/** 项目指示的屏幕列区间（1 起）：右对齐到内容区最后一列 */
+export const projectRange = (columns: number | undefined, label: string): { start: number; end: number } | undefined => {
+  if (!label) return undefined;
+  const end = contentLeft(columns) + contentWidth(columns) - 1;
+  return { start: end - displayWidth(label) + 1, end };
+};
+
+/** 导航行：左边视图色块（聚焦视图时跟上未安排提示），右边是多选 / 过滤 / 排序状态和项目指示 */
+export const ViewBar = ({ view, showUnscheduled, counts, window, columns, projects, project, marked = 0, query = "", sortMode = "levels" }: {
   view: AgendaView; showUnscheduled: boolean; counts: { unscheduled: number; outside: number }; window: ViewWindow | undefined; columns: number | undefined;
+  projects: string[]; project: string | undefined; marked?: number; query?: string; sortMode?: "levels" | "urgency";
 }): React.ReactElement => {
   const range = !window || view === "all" ? "" : view === "hour"
     ? `${window.now.slice(11, 16)}–${window.hourEnd.slice(0, 10) === window.today ? "" : window.hourEnd.slice(5, 10) + " "}${window.hourEnd.slice(11, 16)}`
     : `至 ${window.recentEnd.slice(5, 10)}`;
-  const rightMeta = view === "all" ? null : (
-    <Text wrap="truncate">
-      <Text color={counts.unscheduled ? C.yellow : C.dim}>{`未安排 ${counts.unscheduled} 项 · ${showUnscheduled ? "b 收起" : "b 展开"}`}</Text>
-      {range || counts.outside ? <Text color={C.dimmer}>{`${range ? `  ${range}` : ""}${counts.outside ? ` · 范围外 ${counts.outside} 项` : ""}`}</Text> : null}
-    </Text>
-  );
+  const label = projectLabel(projects, project);
+  const look = SKIN.button;
   return (
     <Box justifyContent="space-between" width={contentWidth(columns)} marginLeft={contentLeft(columns)} paddingLeft={1} paddingRight={1}>
-      <Text wrap="truncate">{VIEW_ORDER.map((item, index) => <Text key={item} bold={view === item} underline={view === item} color={view === item ? C.accent : C.dim}>{viewTab(item, index, columns)}</Text>)}</Text>
-      {rightMeta}
+      <Text wrap="truncate">
+        {VIEW_ORDER.map((item) => item === view
+          ? <Text key={item} bold color={look.keyFg} backgroundColor={look.keyBg}>{viewChip(item)}</Text>
+          : <Text key={item} color={C.dim} backgroundColor={C.select}>{viewChip(item)}</Text>)}
+        {view === "all" ? null : (
+          <>
+            <Text color={counts.unscheduled ? C.yellow : C.dim}>{`   未安排 ${counts.unscheduled} 项 · ${showUnscheduled ? "b 收起" : "b 展开"}`}</Text>
+            <Text color={C.dimmer}>{`${range ? `  ${range}` : ""}${counts.outside ? ` · 范围外 ${counts.outside} 项` : ""}`}</Text>
+          </>
+        )}
+      </Text>
+      <Text wrap="truncate">
+        {marked ? <Text bold color={C.hot}>{`已选 ${marked}   `}</Text> : null}
+        {query ? <Text color={C.yellow}>{`过滤 ${query}   `}</Text> : null}
+        {sortMode === "urgency" ? <Text color={C.accent}>{`${MODE_LABEL[sortMode]} 排序   `}</Text> : null}
+        {label ? (
+          <>
+            <Text color={C.proj}>◈ </Text>
+            <Text bold={project !== undefined} color={project === undefined ? C.dim : C.accent}>{project ?? "全部"}</Text>
+            <Text color={C.dimmer}> ⇥</Text>
+          </>
+        ) : null}
+      </Text>
     </Box>
   );
 };
