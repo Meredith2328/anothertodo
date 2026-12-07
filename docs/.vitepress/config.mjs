@@ -1,16 +1,15 @@
 import { defineConfig } from "vitepress";
 
 // base 必须是 /<repo>/（GitHub Pages 项目站）。本地 preview 也用同一 base，
-// 避免本地/线上资源路径不一致（这是静态资源加载最常见的问题）。
+// 避免本地/线上资源路径不一致。
 export default defineConfig({
   lang: "zh-CN",
-  title: "anothertodo (atd)",
-  description: "轻量命令行 TODO 工具：模糊输入、TUI、提醒、git 同步",
+  title: "anothertodo",
+  description: "本地优先的命令行待办：一行输入、全屏 TUI、提醒、Git 同步",
   base: "/anothertodo/",
-  // 站点只构建 docs/guide/ 下的指南页与 docs/api/；根目录历史文档已清理
   srcExclude: [],
   head: [
-    ["meta", { name: "theme-color", content: "#56d4dd" }],
+    ["meta", { name: "theme-color", content: "#14161f" }],
     ["link", { rel: "icon", href: "/anothertodo/icon.svg", type: "image/svg+xml" }],
   ],
 
@@ -18,64 +17,63 @@ export default defineConfig({
     logo: "/icon.svg",
     siteTitle: "anothertodo",
     nav: [
-      { text: "指南", link: "/guide/intro" },
+      { text: "快速上手", link: "/guide/quickstart" },
       { text: "TUI", link: "/guide/tui" },
+      { text: "CLI", link: "/guide/cli" },
       { text: "API", link: "/api/README" },
-      { text: "实测证据", link: "/guide/verification" },
     ],
     sidebar: {
       "/guide/": [
         {
-          text: "快速上手",
+          text: "开始",
           items: [
-            { text: "介绍", link: "/guide/intro" },
+            { text: "简介", link: "/guide/intro" },
             { text: "安装", link: "/guide/install" },
-            { text: "三分钟上手", link: "/guide/quickstart" },
+            { text: "快速上手", link: "/guide/quickstart" },
           ],
         },
         {
-          text: "核心功能",
+          text: "使用",
           items: [
-            { text: "一行输入魔法", link: "/guide/input" },
-            { text: "命令行 (CLI)", link: "/guide/cli" },
-            { text: "全屏界面 (TUI)", link: "/guide/tui" },
+            { text: "一行输入", link: "/guide/input" },
+            { text: "TUI 界面", link: "/guide/tui" },
+            { text: "CLI 命令", link: "/guide/cli" },
             { text: "查询语法", link: "/guide/query" },
-            { text: "提醒系统", link: "/guide/reminders" },
-            { text: "优先级双模式", link: "/guide/priority" },
-            { text: "多端同步", link: "/guide/sync" },
-            { text: "配置详解", link: "/guide/config" },
-            { text: "数据管理", link: "/guide/storage" },
+            { text: "提醒", link: "/guide/reminders" },
+            { text: "排序与优先级", link: "/guide/priority" },
+            { text: "Git 多端同步", link: "/guide/sync" },
+            { text: "配置", link: "/guide/config" },
+            { text: "数据存储", link: "/guide/storage" },
           ],
         },
         {
-          text: "实测与开发",
+          text: "参考",
           items: [
-            { text: "实测证据", link: "/guide/verification" },
             { text: "API 参考", link: "/api/README" },
             { text: "开发与构建", link: "/guide/development" },
+            { text: "实测记录", link: "/guide/verification" },
           ],
         },
       ],
     },
     footer: {
-      message: "anothertodo — 轻量命令行 TODO 工具",
-      copyright: `基于 tag node-v0.2.0 之后快照（commit c236fc8）`,
+      message: "anothertodo (atd)",
     },
     search: { provider: "local" },
     socialLinks: [
       { icon: "github", link: "https://github.com/Meredith2328/anothertodo" },
     ],
     docFooter: { prev: "上一页", next: "下一页" },
-    outline: { label: "本页目录", level: [2, 3] },
-    lastUpdated: { text: "最后更新" },
-    returnToTopLabel: "回到顶部",
+    outline: { label: "目录", level: [2, 3] },
+    lastUpdated: { text: "更新于" },
+    returnToTopLabel: "返回顶部",
     sidebarMenuLabel: "菜单",
-    darkModeSwitchLabel: "外观",
-    lightModeSwitchTitle: "切换到浅色模式",
-    darkModeSwitchTitle: "切换到深色模式",
+    darkModeSwitchLabel: "主题",
+    lightModeSwitchTitle: "浅色模式",
+    darkModeSwitchTitle: "深色模式",
   },
 
   markdown: {
-    lineNumbers: true,
+    lineNumbers: false,
   },
 });

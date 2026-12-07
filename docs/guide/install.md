@@ -1,64 +1,44 @@
 # 安装
 
-atd 当前是 Node.js 22+ 实现，三端通用（Windows / macOS / Linux）。
+## 独立可执行文件（推荐）
 
-## 前置要求
+从 [GitHub Releases](https://github.com/Meredith2328/anothertodo/releases) 下载对应平台的单文件程序，无需安装 Node.js：
 
-- **Node.js ≥ 22**（Node 20 及以下不支持）
-- 可选：`git`（用于多端同步，见 [多端同步](/guide/sync)）
+- **macOS (Apple Silicon)**：下载 `AnotherTodo-macos-arm64.dmg`，拖入「应用程序」即可双击运行（首次打开右键 →「打开」）。
+- **Windows**：下载 `atd-windows.exe`，双击直接进入 TUI。
+- **Linux**：下载二进制文件并 `chmod +x` 后运行。
+
+## 从源码安装
+
+需要 **Node.js 22+**：
 
 ```bash
-node --version   # 确认 ≥ 22
-```
-
-## 源码安装（开发 / 最新）
-
-```bash
-git clone <本仓库> && cd anothertodo
+git clone https://github.com/Meredith2328/anothertodo.git && cd anothertodo
 npm ci
 npm run build
-npm link          # 全局注册 `atd` 命令
+npm link
 ```
 
-装好后在任何位置敲 `atd` 都能用。
-
-## 用 npx 临时跑（不想全局安装）
-
-```bash
-npx anothertodo list
-```
-
-## 验证安装
+## 验证与数据目录
 
 ```bash
 atd --help
-atd add "明天 买牛奶"     # 添加一条
-atd list                 # 查看列表
+atd config path
 ```
 
-首次执行任何命令时，会自动在用户目录创建数据目录 `~/.atd/`（Windows 上是 `C:\Users\<你>\.atd\`），里面是纯文本文件：
+首次运行会自动创建 `~/.atd/`（Windows 为 `%USERPROFILE%\.atd\`），所有数据均为纯文本：
 
 | 文件 | 作用 |
 |---|---|
-| `tasks.jsonl` | 所有任务，一行一个 JSON，唯一事实源 |
-| `undo.jsonl` | 撤销日志 |
-| `archive.jsonl` | 归档的旧任务 |
-| `config.toml` | 全部配置 |
-| `hooks/` | 自定义提醒 hook 目录 |
+| `tasks.jsonl` | 任务数据（唯一事实源） |
+| `undo.jsonl` | 撤销与操作历史 |
+| `archive.jsonl` | 已归档任务 |
+| `config.toml` | 配置文件 |
+| `hooks/` | 自定义提醒脚本 |
 
-用 `atd config path` 可随时确认数据目录位置。
-
-## 可选：开机自启守护进程
-
-提醒功能需要一个后台守护进程（见 [提醒系统](/guide/reminders)）。设置开机自启：
+## 后台提醒（可选）
 
 ```bash
-atd watch --install     # Windows 计划任务 / macOS launchd / Linux systemd
+atd watch --install     # 安装开机自启（launchd / schtasks / systemd）
 atd watch --uninstall   # 取消自启
 ```
-
-## 下一步
-
-- [三分钟上手](/guide/quickstart)
-- [命令行 (CLI)](/guide/cli)
-- [全屏界面 (TUI)](/guide/tui)
